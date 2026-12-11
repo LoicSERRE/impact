@@ -74,4 +74,17 @@ flowchart TB
     A4 --> R4["appel Prisma le plus proche,<br/>propriétaire de la ligne"]
 ```
 
-Outils écartés : GitNexus (licence PolyForm Noncommercial, le moins bon sur les deux cas réels) et Archify (diagrammes rédigés par une IA, impact direct seulement, un langage par analyse). codebase-memory-mcp reste un bon complément pour interroger un code en langage naturel depuis un agent, mais n'apporte rien de plus à cette commande.
+## Où sert chaque outil aujourd'hui
+
+Sur les cibles colonne et route, GitNexus, codebase-memory-mcp et Archify n'apportaient rien de plus (tableau ci-dessus). Ils ont chacun leur place ailleurs :
+
+| Outil | Rôle dans impact | Pourquoi lui |
+|---|---|---|
+| Code System Graph | routes HTTP (requêtes et site), services déployés | liens appelant → handler entre dépôts, préfixes de routeur |
+| dependency-cruiser + `ast` | cible fichier, pages fichiers et bibliothèques | graphe d'imports exact, alias `tsconfig` |
+| sqlglot + schéma Prisma | cible colonne, page base de données | SQL brut rattaché à sa table |
+| codebase-memory-mcp | cible symbole, vue d'ensemble (taille du graphe, fonctions les plus appelées) | graphe d'appels rapide (1,5 s), MIT |
+| GitNexus | cible symbole (recoupement), page graphe d'appels | zones fonctionnelles et flux d'exécution, confiance par lien |
+| Archify | rendu de l'ERD et du diagramme d'architecture, page analyse du code | rendu de qualité et analyse statique ; la rédaction par IA est remplacée par une description générée depuis le code |
+
+Sur `getViewContext` (finalibaba), codebase-memory-mcp et GitNexus trouvent les mêmes 6 appelants directs.

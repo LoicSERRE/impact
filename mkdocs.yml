@@ -39,6 +39,8 @@ nav:
       - Colonne de base: cibles/colonne.md
       - Route HTTP: cibles/route.md
       - Fichier: cibles/fichier.md
+      - Symbole: cibles/symbole.md
+  - Site d'architecture: archi.md
   - Cache et multi-dépôts: cache.md
   - Installation: installation.md
   - Choix des outils: choix-des-outils.md

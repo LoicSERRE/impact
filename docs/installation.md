@@ -19,8 +19,22 @@ flowchart TB
     H -->|oui| I["vendor/csgraph"]
     S --> N{vendor/depcruise présent ?}
     N -->|non| NP["npm install dependency-cruiser@18<br/>et typescript@&lt;7"]
+    S --> CB["codebase-memory-mcp 0.13.0<br/>binaire, checksums.txt vérifié"]
+    S --> AY["Archify 3.3.5<br/>archify.zip, SHA-256 inscrit dans le script"]
+    S --> GX["GitNexus 1.6.12<br/>npm"]
     S --> L["Lien ~/.local/bin/impact"]
 ```
+
+| Outil | Licence | Ce qui est utilisé | Jamais lancé |
+|---|---|---|---|
+| Code System Graph 1.2.1 | Apache-2.0 | `scan`, lecture de sa base | |
+| dependency-cruiser 18 | MIT | graphe d'imports JSON | |
+| codebase-memory-mcp 0.13.0 | MIT | `cli index_repository`, `trace_path`, `get_architecture` | `install` (modifie la config des éditeurs) |
+| GitNexus 1.6.12 | PolyForm Noncommercial 1.0.0 | `analyze --index-only`, `impact`, `cypher`, `check` | `setup` (config des éditeurs), `wiki` (appelle un modèle de langage) |
+| Archify 3.3.5 | Apache-2.0 | `code-analysis prepare`, `render` | rédaction des diagrammes par agent IA |
+
+!!! warning "Licence de GitNexus"
+    PolyForm Noncommercial : usage personnel ou non commercial seulement. Pour un projet commercial, `--skip gitnexus` (site) le retire ; la cible symbole garde alors codebase-memory-mcp seul. Ne pas exécuter `setup.sh` jusqu'à l'installation de GitNexus dans ce cas, ou supprimer `vendor/gitnexus`.
 
 Le script peut être relancé : chaque étape est sautée si son résultat existe déjà.
 
@@ -37,7 +51,7 @@ flowchart LR
     R["impact/"] --> P["impact/ : code Python"]
     R --> T["tests/ : pytest"]
     R --> DOC["docs/ + mkdocs.yml : cette documentation"]
-    R --> VD["vendor/ : csgraph, dependency-cruiser (ignoré par git)"]
+    R --> VD["vendor/ : csgraph, dependency-cruiser, codebase-memory-mcp, GitNexus, Archify (ignoré par git)"]
     R --> VE[".venv/ (ignoré par git)"]
     R --> SH["setup.sh"]
 ```

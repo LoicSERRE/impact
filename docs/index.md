@@ -1,12 +1,14 @@
 # impact
 
-`impact` liste ce qu'une modification à venir touche, dans un ou plusieurs dépôts, en une commande et **sans IA** : les réponses viennent du schéma Prisma, de l'analyse du SQL, des graphes d'imports, de Code System Graph et de `git grep`.
+`impact` liste ce qu'une modification à venir touche, dans un ou plusieurs dépôts, en une commande et **sans IA** : les réponses viennent du schéma Prisma, de l'analyse du SQL, des graphes d'imports, de Code System Graph, de codebase-memory-mcp, de GitNexus et de `git grep`. `impact archi` génère en plus un [site d'architecture](archi.md) complet, avec Archify pour les diagrammes.
 
 ```bash
 impact Account.syncId            # une colonne : modèle Prisma ou table SQL
 impact /api/alerts/check         # une route HTTP
 impact lib/domain/sync-ids.ts    # un fichier
+impact getViewContext            # une fonction, une classe, une méthode
 impact Account.syncId --brief    # version courte, à donner à une IA
+impact archi --out architecture  # site d'architecture de tout l'espace de travail
 ```
 
 ## Vue d'ensemble
@@ -17,6 +19,9 @@ flowchart LR
     K -->|"Table.colonne"| C[Analyse colonne]
     K -->|"/route"| R[Analyse route]
     K -->|"chemin de fichier"| F[Analyse fichier]
+    K -->|"symbole"| SY[Analyse symbole]
+    SY --> CB[(codebase-memory-mcp)]
+    SY --> GX[(GitNexus)]
 
     C --> P[(Schéma Prisma)]
     C --> S[(SQL : sqlglot)]
@@ -27,7 +32,7 @@ flowchart LR
     F --> D
     F -.->|"si le fichier sert une route"| R
 
-    C & R & F --> M[Fusion et classement]
+    C & R & F & SY --> M[Fusion et classement]
     M --> O1[Texte]
     M --> O2["--brief"]
     M --> O3["--json"]

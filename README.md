@@ -6,6 +6,8 @@ Liste ce qu'une modification à venir touche, dans un ou plusieurs dépôts, en 
 impact Account.syncId            # une colonne : modèle Prisma ou table SQL
 impact /api/alerts/check         # une route HTTP
 impact lib/domain/sync-ids.ts    # un fichier
+impact getViewContext            # une fonction, une classe, une méthode
+impact archi --lang en --out site  # site d'architecture complet (tous les outils, sans IA)
 impact Account.syncId --brief    # version courte, à donner à une IA (quelques centaines de tokens)
 impact Account.syncId --all      # liste aussi homonymes, références et fichiers indirects
 impact Account.syncId --json     # pour un script
@@ -30,7 +32,7 @@ Temps mesurés sur finalibaba-selfhosted (~780 fichiers) : 1,4 s au premier appe
 ./setup.sh
 ```
 
-Crée `.venv` (sqlglot, pytest), télécharge `csgraph` 1.2.1 (somme SHA-256 vérifiée), installe dependency-cruiser 18 et TypeScript 6 dans `vendor/`, et place la commande dans `~/.local/bin/impact`. Prérequis : Python 3.11+, Node 22+, git.
+Crée `.venv` (sqlglot, pytest) et installe dans `vendor/`, versions épinglées : `csgraph` 1.2.1 et codebase-memory-mcp 0.13.0 (sommes SHA-256 vérifiées), Archify 3.3.5 (SHA-256 inscrit dans le script), GitNexus 1.6.12, dependency-cruiser 18 avec TypeScript 6. Place la commande dans `~/.local/bin/impact`. GitNexus est sous licence PolyForm Noncommercial : voir la page Installation de la doc. Prérequis : Python 3.11+, Node 22+, git.
 
 ## Plusieurs dépôts
 
