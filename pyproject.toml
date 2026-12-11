@@ -3,7 +3,7 @@ name = "impact"
 version = "0.2.0"
 description = "Deterministic change-impact finder across one or several repositories"
 requires-python = ">=3.11"
-dependencies = ["sqlglot>=30,<31"]
+dependencies = ["sqlglot>=30.38.0,<31"]
 
 [project.scripts]
 impact = "impact.cli:main"
