@@ -17,6 +17,23 @@ class Field:
     type: str
     line: int
     is_relation: bool
+    is_list: bool = False
+    optional: bool = False
+    attrs: str = ""  # the raw attribute text after the type (@id, @unique, @relation(...))
+
+    @property
+    def relation_fields(self):
+        """Local foreign-key fields of an owning relation side: `@relation(fields: [a, b], ...)`."""
+        return self._list("fields")
+
+    @property
+    def relation_references(self):
+        """Referenced fields of the other model, aligned with relation_fields."""
+        return self._list("references")
+
+    def _list(self, key):
+        m = re.search(key + r":\s*\[([^\]]*)\]", self.attrs)
+        return [f.strip() for f in m.group(1).split(",")] if m else []
 
 
 @dataclass
@@ -63,7 +80,8 @@ def parse(text, file, repo):
         name, ftype, rest = f.group(1), f.group(2), f.group(5)
         mm = MAP_RE.search(rest)
         is_rel = ftype not in SCALARS and ftype not in enums
-        cur.fields[name] = Field(name, mm.group(1) if mm else name, ftype, i, is_rel)
+        cur.fields[name] = Field(name, mm.group(1) if mm else name, ftype, i, is_rel,
+                                 is_list=bool(f.group(3)), optional=bool(f.group(4)), attrs=rest)
     return models
 
 

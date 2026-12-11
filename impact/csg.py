@@ -53,18 +53,28 @@ def ensure_scanned(ws, state_keys):
     return db
 
 
-def route_links(db, route):
-    """[(role, method, repo_path, file, line, symbol)] for one URL path, all methods.
+def _connect(db):
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+    if not REQUIRED_TABLES <= tables:
+        con.close()
+        raise CsgError(f"unexpected csgraph store layout, missing {REQUIRED_TABLES - tables}")
+    return con
+
+
+def _repos(con):
+    return {rid: path.removesuffix("/.git") for rid, path in
+            con.execute("select id, git_common_path_display from repositories")}
+
+
+def http_links(db):
+    """[(role, method, path, repo_path, file, line, symbol)] for every HTTP operation with evidence.
 
     role is 'handler' (implemented_by) or 'caller' (consumes).
     """
-    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    con = _connect(db)
     try:
-        tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
-        if not REQUIRED_TABLES <= tables:
-            raise CsgError(f"unexpected csgraph store layout, missing {REQUIRED_TABLES - tables}")
-        repos = {rid: path.removesuffix("/.git") for rid, path in
-                 con.execute("select id, git_common_path_display from repositories")}
+        repos = _repos(con)
         rows = con.execute(
             """
             select e.kind, s.label, t.label, ev.repo_id, ev.file_path, ev.start_line
@@ -82,8 +92,30 @@ def route_links(db, route):
     for kind, src, dst, repo_id, file, line in rows:
         op, symbol = (dst, src) if kind == '"consumes"' else (src, dst)
         method, _, path = op.partition(" ")
-        if path.rstrip("/") != route.rstrip("/"):
-            continue
         role = "caller" if kind == '"consumes"' else "handler"
-        out.append((role, method, repos.get(repo_id, ""), file, line, symbol))
+        out.append((role, method, path, repos.get(repo_id, ""), file, line, symbol))
     return out
+
+
+def route_links(db, route):
+    """[(role, method, repo_path, file, line, symbol)] for one URL path, all methods."""
+    return [(role, method, repo, file, line, symbol)
+            for role, method, path, repo, file, line, symbol in http_links(db)
+            if path.rstrip("/") == route.rstrip("/")]
+
+
+def deployments(db):
+    """(names of deployed units, [(source, target)] remote calls between them) from compose files and code."""
+    con = _connect(db)
+    try:
+        names = sorted({r[0] for r in con.execute("select label from nodes where kind = '\"deployment\"'")})
+        calls = sorted(set(con.execute(
+            """
+            select s.label, t.label from edges e
+            join nodes s on s.id = e.source_node_id
+            join nodes t on t.id = e.target_node_id
+            where e.kind = '"calls_remote"' and s.kind in ('"deployment"', '"service"') and t.kind = '"deployment"'
+            """).fetchall()))
+    finally:
+        con.close()
+    return names, [c for c in calls if c[0] != c[1]]

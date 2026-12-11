@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Renders every Mermaid block of docs/ with mermaid-cli (Docker) and fails on the first syntax error.
+# Usage: scripts/check-diagrams.sh [docs-dir]  (default: this repo's docs/)
+# Renders every Mermaid block of a docs folder with mermaid-cli (Docker) and fails on the first syntax error.
 # MkDocs does not parse Mermaid: a broken diagram would only show up as an error box on the site.
 set -euo pipefail
 
@@ -8,7 +9,8 @@ IMAGE="ghcr.io/mermaid-js/mermaid-cli/mermaid-cli:11.12.0@sha256:bad64c9d9ad917c
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-python3 - "$ROOT/docs" "$work" <<'PY'
+DOCS="${1:-$ROOT/docs}"
+python3 - "$DOCS" "$work" <<'PY'
 import pathlib, re, sys
 docs, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 n = 0

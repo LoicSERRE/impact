@@ -59,3 +59,34 @@ def test_alerts_check_across_two_repositories():
     assert MODIFY in g[("app", "app/api/alerts/check/route.ts")]
     assert MODIFY in g[("sync", "main.py")]
     assert MODIFY in g[("sync", "sync_tr_realtime.py")]
+
+
+def test_get_view_context_callers():
+    r = run("getViewContext", Workspace.load(CLONE), str(CLONE))
+    direct = {h.path for h in r.merged() if h.group == MODIFY}
+    assert {"app/page.tsx", "app/accounts/page.tsx", "app/analytics/page.tsx", "lib/actions/palette.ts"} <= direct
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory):
+    from impact.archi import build_site
+    out = tmp_path_factory.mktemp("finalibaba-site")
+    notices = build_site(Workspace.load(CLONE), out, "en")
+    return out, notices
+
+
+def test_site_builds_without_notices(site):
+    assert site[1] == []
+
+
+def test_site_erd_has_every_table(site):
+    text = (site[0] / "docs" / "database.md").read_text()
+    er = text.split("```mermaid", 1)[1].split("```", 1)[0]
+    assert er.count('["') == 34
+
+
+def test_site_links_the_sync_service_to_alerts_check(site):
+    text = (site[0] / "docs" / "system.md").read_text()
+    row = next(line for line in text.splitlines() if "`/api/alerts/check`" in line)
+    assert "`sync/main.py:232`" in row and "`app/api/alerts/check/route.ts" in row
+    assert "n_sync -->|" in text and "n_app -->|" in text

@@ -3,9 +3,12 @@
     impact Account.syncId          a database column (Prisma model or SQL table)
     impact /api/alerts/check       an HTTP route
     impact lib/domain/sync-ids.ts  a file
+    impact getViewContext          a function, class or method (Class.method)
+    impact archi --out site        an architecture website of the whole workspace
 
 No AI is involved: Prisma schema, SQL parsing (sqlglot), import graphs
-(dependency-cruiser, Python ast), Code System Graph and git grep.
+(dependency-cruiser, Python ast), Code System Graph, codebase-memory-mcp,
+GitNexus, Archify and git grep.
 """
 import argparse
 import json
@@ -13,9 +16,9 @@ import os
 import sys
 import time
 
-from . import column, filetarget, gitutil, prisma, route
+from . import column, filetarget, prisma, route, symbol
 from .model import CHECK, GROUP_ORDER, HOMONYM, INDIRECT, MODIFY, REFERENCE, TESTS, Result
-from .workspace import Workspace, WorkspaceError
+from .workspace import Files, Workspace, WorkspaceError
 
 LABELS = {MODIFY: "À MODIFIER", CHECK: "À VÉRIFIER", TESTS: "TESTS", INDIRECT: "INDIRECTS (via d'autres fichiers)",
           HOMONYM: "HOMONYMES (autre propriétaire)",
@@ -23,41 +26,29 @@ LABELS = {MODIFY: "À MODIFIER", CHECK: "À VÉRIFIER", TESTS: "TESTS", INDIRECT
 FOLDED = (INDIRECT, HOMONYM, REFERENCE)  # counted, listed only with --all
 
 
-class Files(dict):
-    """Repo name -> tracked + untracked files, with each repo's state key."""
-
-    def __init__(self, ws):
-        super().__init__()
-        self._keys = {}
-        for r in ws.repos:
-            self[r.name] = gitutil.tracked_files(r.path)
-            self._keys[r.name] = gitutil.state_key(r.path)
-
-    def key(self, name):
-        return self._keys[name]
-
-    def keys_by_repo(self):
-        return dict(self._keys)
-
-
-def kind_of(target, cwd):
+def kind_of(target, cwd, models=None):
+    """route, file, column or symbol; a dotted name is a column only when the model or table exists."""
     if target.startswith("/"):
         return "route"
     if "/" in target or os.path.exists(os.path.join(cwd, target)) or os.path.splitext(target)[1] in (
             ".ts", ".tsx", ".js", ".py", ".jsx", ".mjs"):
         return "file"
-    if "." in target:
+    if "." in target and (models is None or prisma.resolve(models, target.split(".", 1)[0])):
         return "column"
-    raise SystemExit(f"cible non reconnue : {target} (Table.colonne, /route ou chemin de fichier)")
+    if not target.replace(".", "").replace("_", "").replace("$", "").isalnum():
+        raise SystemExit(f"cible non reconnue : {target} (Table.colonne, /route, fichier ou symbole)")
+    return "symbol"
 
 
 def run(target, ws, cwd):
     files = Files(ws)
-    kind = kind_of(target, cwd)
+    models = prisma.load(ws, files)
+    kind = kind_of(target, cwd, models)
     result = Result(target, kind)
     if kind == "column":
-        models = prisma.load(ws, files)
         column.analyze(ws, files, models, target, result)
+    elif kind == "symbol":
+        symbol.analyze(ws, files, target, result)
     elif kind == "route":
         route.analyze(ws, files, target, result, files.keys_by_repo())
     else:
@@ -110,9 +101,36 @@ def render(result, ws, elapsed, show_all, brief):
     return "\n".join(out)
 
 
+def archi_main(argv):
+    from . import archi
+    ap = argparse.ArgumentParser(prog="impact archi", description="Génère un site d'architecture (MkDocs) de "
+                                 "l'espace de travail avec tous les outils, sans IA.")
+    ap.add_argument("--out", default="architecture", help="dossier du site généré (défaut : ./architecture)")
+    ap.add_argument("--lang", choices=("fr", "en"), default="fr", help="langue du site (défaut : fr)")
+    ap.add_argument("--skip", default="", help="outils à exclure, séparés par des virgules : "
+                    "csgraph, archify, gitnexus, cbm, depcruise, prisma")
+    ap.add_argument("--config", help="chemin d'un impact.toml")
+    args = ap.parse_args(argv)
+    try:
+        ws = Workspace.load(os.getcwd(), args.config)
+    except WorkspaceError as e:
+        print(f"impact: {e}", file=sys.stderr)
+        return 2
+    start = time.monotonic()
+    notices = archi.build_site(ws, args.out, args.lang, {s.strip() for s in args.skip.split(",") if s.strip()})
+    for n in notices:
+        print(f"impact archi: {n}", file=sys.stderr)
+    print(f"site écrit dans {args.out} ({time.monotonic() - start:.1f} s) : "
+          f"cd {args.out} && mkdocs serve")
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["archi"]:
+        return archi_main(argv[1:])
     ap = argparse.ArgumentParser(prog="impact", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("target", help="Table.colonne, /route ou chemin de fichier")
+    ap.add_argument("target", help="Table.colonne, /route, chemin de fichier, symbole, ou `archi`")
     ap.add_argument("--config", help="chemin d'un impact.toml (sinon recherché vers le haut, sinon dépôt git courant)")
     ap.add_argument("--all", action="store_true", help="lister aussi indirects, homonymes et références")
     ap.add_argument("--brief", action="store_true", help="sortie minimale (à modifier / à vérifier), pour une IA")

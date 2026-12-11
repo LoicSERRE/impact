@@ -4,8 +4,9 @@ import textwrap
 
 import pytest
 
-from impact import sqlscan, prisma
+from impact import archify, cbm, gitnexus, prisma, sqlscan
 from impact.cli import run
+from impact.archi import build_site
 from impact.model import CHECK, HOMONYM, MODIFY, TESTS
 from impact.workspace import Workspace
 
@@ -65,6 +66,22 @@ FILES = {
     "app/api/hooks/ping/route.ts": "export async function POST() { return new Response(null); }\n",
     "proxy.ts": "const PUBLIC = [/^\\/api\\/hooks(?:\\/.*)?$/];\nexport default PUBLIC;\n",
     "docs/notes.md": "The `syncId` of an Account.\n",
+    "package.json": '{"dependencies": {"left-pad": "1.3.0", "unused-lib": "1.0.0"}}\n',
+    "requirements.txt": "fastapi>=0.100\nrequests==2.32.0\n",
+    "lib/pad.ts": 'import leftPad from "left-pad";\nexport const pad = (s: string) => leftPad(s, 4);\n',
+    "lib/report.ts": textwrap.dedent('''
+        import { formatTotal } from "./format";
+        export function report(n: number) {
+          return formatTotal(n);
+        }
+    '''),
+    "lib/summary.ts": textwrap.dedent('''
+        import { formatTotal } from "./format";
+        export function summary(n: number) {
+          return "total " + formatTotal(n);
+        }
+    '''),
+    "lib/format.ts": "export function formatTotal(n: number) {\n  return n.toFixed(2);\n}\n",
     # The full path "/hooks/pong" appears nowhere: only Code System Graph can join prefix and route.
     "svc/api.py": textwrap.dedent('''
         from fastapi import APIRouter, FastAPI
@@ -94,7 +111,11 @@ def repo(tmp_path_factory):
     subprocess.run(["git", "add", "-A"], cwd=root, check=True)
     subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "commit", "-qm", "init"],
                    cwd=root, check=True)
-    return root
+    yield root
+    ws = Workspace.load(root)
+    for r in ws.repos:
+        cbm.forget(ws, r)
+        gitnexus.forget(ws, r)
 
 
 def groups(result):
@@ -159,3 +180,90 @@ def test_file_lists_importers(repo):
     assert g["lib/accounts.ts"] == {CHECK}
     assert g["lib/transactions.ts"] == {CHECK}
     assert TESTS not in g.get("lib/accounts.ts", set())
+
+
+@pytest.mark.skipif(not (cbm.available() or gitnexus.available()), reason="no call-graph tool installed")
+def test_symbol_lists_direct_callers(repo):
+    r = run("formatTotal", Workspace.load(repo), str(repo))
+    assert r.kind == "symbol"
+    hits = {h.path: h for h in r.merged()}
+    assert hits["lib/report.ts"].group == MODIFY
+    assert hits["lib/summary.ts"].group == MODIFY
+    assert hits["lib/report.ts"].line == 4  # the call, not the import
+
+
+def test_dotted_name_without_model_is_a_symbol(repo):
+    from impact.cli import kind_of
+    models = prisma.parse(SCHEMA, "schema.prisma", "r")
+    assert kind_of("Account.syncId", str(repo), models) == "column"
+    assert kind_of("Reporter.render", str(repo), models) == "symbol"
+
+
+@pytest.fixture(scope="module")
+def site(repo, tmp_path_factory):
+    out = tmp_path_factory.mktemp("site")
+    notices = build_site(Workspace.load(repo), out, "en")
+    return out, notices
+
+
+def page(site, slug):
+    return (site[0] / "docs" / f"{slug}.md").read_text()
+
+
+def test_site_has_every_page_and_a_navigation(site):
+    out, _ = site
+    nav = (out / "mkdocs.yml").read_text()
+    for slug in ("index", "system", "files", "database", "libraries", "code-analysis", "call-graph"):
+        assert (out / "docs" / f"{slug}.md").is_file()
+        assert f"{slug}.md" in nav
+
+
+def test_site_database_page_matches_the_schema(site):
+    text = page(site, "database")
+    assert "erDiagram" in text
+    assert "account ||--o{ transaction" in text  # one Account, many Transaction rows
+    row = next(line for line in text.splitlines() if line.startswith("| `Account`"))
+    assert "`worker/db.py`" in row and "`lib/accounts.ts`" in row
+    tx = next(line for line in text.splitlines() if line.startswith("| `transactions`"))
+    assert "`lib/accounts.ts`" not in tx
+
+
+def test_site_system_page_links_caller_and_handler(site):
+    row = next(line for line in page(site, "system").splitlines() if "`/api/hooks/ping`" in line)
+    assert "`app/api/hooks/ping/route.ts" in row and "`worker/notify.py" in row
+
+
+def test_site_libraries_page_counts_importers(site):
+    text = page(site, "libraries")
+    left = next(line for line in text.splitlines() if line.startswith("| `left-pad`"))
+    unused = next(line for line in text.splitlines() if line.startswith("| `unused-lib`"))
+    assert left.rstrip(" |").endswith("1") and unused.rstrip(" |").endswith("0")
+    assert "| `requests` | python |" in text
+
+
+@pytest.mark.skipif(not archify.available(), reason="Archify not installed")
+def test_site_renders_archify_diagrams(site):
+    out, notices = site
+    assert notices == []
+    assert (out / "docs" / "assets" / "erd.html").is_file()
+    assert (out / "docs" / "assets" / "architecture.html").is_file()
+
+
+def test_missing_tool_gives_a_notice_not_a_crash(repo, tmp_path, monkeypatch):
+    monkeypatch.setattr(archify, "available", lambda: False)
+    build_site(Workspace.load(repo), tmp_path, "en", skip={"gitnexus", "cbm"})
+    assert "Archify is not installed" in (tmp_path / "docs" / "code-analysis.md").read_text()
+    assert "Not generated" in (tmp_path / "docs" / "call-graph.md").read_text()
+
+
+def test_site_leaves_the_repository_clean(site, repo):
+    assert site
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True).stdout
+    assert status == ""
+
+
+def test_cycles_are_found_and_acyclic_parts_ignored():
+    from impact.archi.files import cycles_of, folder_edges
+    graph = {"a.ts": ["b.ts"], "b.ts": ["c.ts"], "c.ts": ["a.ts"], "d.ts": ["a.ts"], "x/e.ts": ["x/f.ts"], "x/f.ts": []}
+    assert cycles_of(graph) == [["a.ts", "b.ts", "c.ts"]]
+    assert folder_edges({"app/x.ts": ["lib/y.ts", "lib/z.ts"], "lib/y.ts": ["lib/z.ts"]}, 1) == {("app", "lib"): 2}

@@ -14,6 +14,7 @@ import pathlib
 import subprocess
 import tomllib
 
+from . import gitutil
 from .model import Repo
 
 CONFIG_NAME = "impact.toml"
@@ -70,3 +71,20 @@ class Workspace:
                 raise WorkspaceError(f"{cfg}: repo '{name}' -> {path} is not a git checkout")
             repos.append(Repo(name, str(path)))
         return cls(cfg.parent, repos)
+
+
+class Files(dict):
+    """Repo name -> tracked + untracked files, with each repo's state key."""
+
+    def __init__(self, ws):
+        super().__init__()
+        self._keys = {}
+        for r in ws.repos:
+            self[r.name] = gitutil.tracked_files(r.path)
+            self._keys[r.name] = gitutil.state_key(r.path)
+
+    def key(self, name):
+        return self._keys[name]
+
+    def keys_by_repo(self):
+        return dict(self._keys)

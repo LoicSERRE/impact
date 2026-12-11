@@ -21,7 +21,7 @@ def all_docs():
 
 def test_every_module_appears_in_the_architecture_page():
     page = read("docs/architecture.md")
-    modules = [p.name for p in PKG.glob("*.py") if not p.name.startswith("__")]
+    modules = [str(p.relative_to(PKG)) for p in PKG.rglob("*.py") if not p.name.startswith("__")]
     assert modules, "no module found"
     assert [m for m in modules if m not in page] == []
 
@@ -54,7 +54,7 @@ def test_every_output_group_is_explained_on_the_home_page():
 def test_hit_sources_listed_in_the_architecture_page_match_the_code():
     used = {
         str(node.args[-1].value)
-        for p in PKG.glob("*.py") for node in ast.walk(ast.parse(p.read_text()))
+        for p in PKG.rglob("*.py") for node in ast.walk(ast.parse(p.read_text()))
         if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Hit"
         and node.args and isinstance(node.args[-1], ast.Constant)
     }

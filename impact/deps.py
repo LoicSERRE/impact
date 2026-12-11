@@ -18,7 +18,7 @@ JS_EXT = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs")
 DEPCRUISE_CONFIG = """module.exports = {
   options: {
     doNotFollow: { path: "node_modules" },
-    exclude: { path: "(^|/)(node_modules|\\\\.next|dist|build|coverage)/" },
+    exclude: { path: "^(\\\\.next|dist|build|coverage)/" },
     tsPreCompilationDeps: true,
     %TSCONFIG%
     enhancedResolveOptions: { exportsFields: ["exports"], conditionNames: ["import", "require", "node", "default", "types"],
@@ -41,9 +41,33 @@ def _cached(cache_dir, name, key, build):
 
 def js_graph(repo, files, cache_dir, key):
     """{file: [imported repo files]} for JS/TS sources (generated and ignored files skipped)."""
+    return _js_raw(repo, files, cache_dir, key)["graph"]
+
+
+def js_packages(repo, files, cache_dir, key):
+    """{file: [npm package names it imports]} for JS/TS sources."""
+    return _js_raw(repo, files, cache_dir, key)["packages"]
+
+
+def package_of(specifier):
+    """npm package of an import specifier: `next/server` -> `next`, `@prisma/client/x` -> `@prisma/client`."""
+    parts = specifier.split("/")
+    return "/".join(parts[:2]) if specifier.startswith("@") else parts[0]
+
+
+def _is_package(dep):
+    """An npm import: resolved into node_modules, or unresolved and neither relative nor an alias."""
+    if dep.get("coreModule"):
+        return False
+    if dep["resolved"].startswith("node_modules") or any(t.startswith("npm") for t in dep.get("dependencyTypes", [])):
+        return True
+    return bool(dep.get("couldNotResolve")) and not dep["module"].startswith((".", "/", "@/", "~/", "#"))
+
+
+def _js_raw(repo, files, cache_dir, key):
     sources = [f for f in files if f.endswith(JS_EXT) and "/generated/" not in f and not f.endswith(".d.ts")]
     if not sources:
-        return {}
+        return {"graph": {}, "packages": {}}
 
     def build():
         if not DEPCRUISE.exists():
@@ -59,17 +83,19 @@ def js_graph(repo, files, cache_dir, key):
         if res.returncode not in (0, 1) or not res.stdout.strip():
             raise RuntimeError(f"dependency-cruiser failed in {repo.name}: {res.stderr.strip()[:400]}")
         data = json.loads(res.stdout)
-        graph = {}
+        graph, packages = {}, {}
         for mod in data["modules"]:
             src = mod["source"]
             if src.startswith("node_modules") or mod.get("coreModule"):
                 continue
-            graph[src] = sorted({d["resolved"] for d in mod.get("dependencies", [])
+            deps_ = mod.get("dependencies", [])
+            graph[src] = sorted({d["resolved"] for d in deps_
                                  if not d.get("couldNotResolve") and not d["resolved"].startswith("node_modules")
                                  and not d.get("coreModule")})
-        return graph
+            packages[src] = sorted({package_of(d["module"]) for d in deps_ if _is_package(d)})
+        return {"graph": graph, "packages": packages}
 
-    return _cached(cache_dir, f"js-{repo.name}", key, build)
+    return _cached(cache_dir, f"jsdeps2-{repo.name}", key, build)
 
 
 def _py_imports(text):
