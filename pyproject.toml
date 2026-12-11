@@ -1,0 +1,19 @@
+[project]
+name = "impact"
+version = "0.1.0"
+description = "Deterministic change-impact finder across one or several repositories"
+requires-python = ">=3.11"
+dependencies = ["sqlglot>=30,<31"]
+
+[project.scripts]
+impact = "impact.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["impact"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
