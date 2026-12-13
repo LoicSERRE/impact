@@ -66,6 +66,7 @@ Les analyseurs ne s'appellent pas entre eux, sauf `filetarget.py`, qui délègue
 | `archi/__init__.py` | assemblage du site, `mkdocs.yml`, page de secours quand un outil manque | |
 | `archi/i18n.py` | textes du site en anglais et en français | |
 | `archi/overview.py` | Vue d'ensemble | fichiers suivis, codebase-memory-mcp |
+| `archi/assess.py` | Évaluer une modification | les analyseurs des requêtes, lancés sur une cible choisie par type |
 | `archi/system.py` | Applications et services | Code System Graph, Archify (rendu) |
 | `archi/files.py` | Fichiers et dossiers | dependency-cruiser, `ast` |
 | `archi/database.py` | Base de données | schéma Prisma, sqlglot, client Prisma, Archify (rendu) |

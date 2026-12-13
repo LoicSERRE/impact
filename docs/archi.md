@@ -30,6 +30,7 @@ flowchart LR
     end
     subgraph Pages
         P0[Vue d'ensemble]
+        PA[Évaluer une modification]
         P1[Applications et services]
         P2[Fichiers et dossiers]
         P3[Base de données]
@@ -38,6 +39,7 @@ flowchart LR
         P6[Graphe d'appels]
     end
     CM --> P0
+    CM & GX & CS & DC & PR -->|"exemples calculés"| PA
     CS --> P1
     AY -->|"rendu du diagramme d'architecture"| P1
     DC --> P2
@@ -51,12 +53,26 @@ flowchart LR
 | Page | Contenu |
 |---|---|
 | Vue d'ensemble | dépôts et langages, ce que chaque outil a produit, taille du graphe de code, fonctions les plus appelées |
+| Évaluer une modification | à quoi sert le site : quelle commande `impact` lancer selon ce qu'on modifie, que faire de chaque groupe du résultat, quelle page répond à quelle question, et un exemple réel par type de cible (voir ci-dessous) |
 | Applications et services | services déployés (fichiers compose), appels HTTP entre eux, diagramme Archify, chaque route avec son handler et ses appelants |
 | Fichiers et dossiers | imports entre dossiers de premier niveau, les 20 liens les plus lourds entre sous-dossiers, fichiers les plus importés, cycles |
 | Base de données | ERD (Archify et Mermaid) tiré du schéma ; pour chaque table, les fichiers qui l'écrivent, la lisent ou l'atteignent en SQL brut |
 | Bibliothèques | dépendances déclarées (`package.json`, `requirements*.txt`, `pyproject.toml`) et nombre de fichiers qui les importent ; imports non déclarés |
 | Analyse du code | rapport Archify par dépôt et par langage : cycles, couplage, complexité, avec le rapport interactif complet |
 | Graphe d'appels | zones fonctionnelles et flux d'exécution GitNexus, cycles |
+
+## Exemples calculés
+
+La page « Évaluer une modification » montre la sortie réelle d'`impact` sur le code analysé, pour une cible de chaque type, choisie sans intervention :
+
+| Type | Cible choisie | Exemple sur finalibaba-selfhosted |
+|---|---|---|
+| colonne | dans la table utilisée par le plus de fichiers, le champ (hors clé, clé étrangère et horodatage) dont le nom apparaît dans le moins de fichiers, au moins 5 | `Account.holdingsStaleSince` : 3 fichiers à modifier (page, schéma, SQL de `sync/db.py`), 5 à vérifier |
+| route | la route qui a le plus d'appelants | `/api/transactions/auto-categorize` : handler et deux appelants Python |
+| fichier | le fichier le plus importé (hors tests et code généré) | `lib/utils/format.ts` : 101 fichiers à vérifier, 18 tests |
+| symbole | la fonction la plus appelée selon codebase-memory-mcp | `getViewer` : 38 appelants directs |
+
+Un exemple sans cible possible (pas de schéma Prisma, aucune route appelée) est remplacé par une phrase qui le dit.
 
 ## Archify sans IA
 
@@ -93,8 +109,8 @@ Mesuré sur finalibaba-selfhosted (environ 790 fichiers suivis, TypeScript et Py
 
 | Situation | Durée | Mémoire maximale |
 |---|---|---|
-| Premier appel (GitNexus et codebase-memory-mcp indexent le dépôt) | 22,9 s | 1,9 Go |
-| Index à jour | 9,2 s | |
-| Index à jour, `--skip archify` | 2,6 s | |
+| Premier appel (GitNexus et codebase-memory-mcp indexent le dépôt) | 30,1 s | 1,9 Go |
+| Index à jour | 16,2 s | |
+| Index à jour, `--skip archify` | 9,3 s | |
 
-Archify Code Analysis est relancé à chaque appel : c'est l'essentiel des 9 s.
+Archify Code Analysis, relancé à chaque appel, prend environ 7 s ; les exemples de la page « Évaluer une modification » environ 5 s, dont 4,5 s pour l'exemple symbole (GitNexus sur une fonction appelée par 38 fichiers).

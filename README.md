@@ -7,7 +7,7 @@ impact Account.syncId            # une colonne : modèle Prisma ou table SQL
 impact /api/alerts/check         # une route HTTP
 impact lib/domain/sync-ids.ts    # un fichier
 impact getViewContext            # une fonction, une classe, une méthode
-impact archi --lang en --out site  # site d'architecture complet (tous les outils, sans IA)
+impact archi --lang en --out site  # site d'architecture complet (tous les outils, sans IA), avec exemples d'impact
 impact Account.syncId --brief    # version courte, à donner à une IA (quelques centaines de tokens)
 impact Account.syncId --all      # liste aussi homonymes, références et fichiers indirects
 impact Account.syncId --json     # pour un script

@@ -16,7 +16,7 @@ from ..tools import ToolError
 from ..workspace import Files, Workspace
 from .i18n import STRINGS
 
-SLUGS = ("index", "system", "files", "database", "libraries", "code-analysis", "call-graph")
+SLUGS = ("index", "assess", "system", "files", "database", "libraries", "code-analysis", "call-graph")
 
 
 @dataclass
@@ -66,8 +66,8 @@ def mermaid_label(text):
 
 
 def _pages():
-    from . import callgraph, codeanalysis, database, files, libraries, overview, system
-    return {"index": overview, "system": system, "files": files, "database": database,
+    from . import assess, callgraph, codeanalysis, database, files, libraries, overview, system
+    return {"index": overview, "assess": assess, "system": system, "files": files, "database": database,
             "libraries": libraries, "code-analysis": codeanalysis, "call-graph": callgraph}
 
 

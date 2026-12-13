@@ -1,4 +1,5 @@
 """Self-contained checks on a tiny generated repository (no external fixture needed)."""
+import re
 import subprocess
 import textwrap
 
@@ -213,7 +214,7 @@ def page(site, slug):
 def test_site_has_every_page_and_a_navigation(site):
     out, _ = site
     nav = (out / "mkdocs.yml").read_text()
-    for slug in ("index", "system", "files", "database", "libraries", "code-analysis", "call-graph"):
+    for slug in ("index", "assess", "system", "files", "database", "libraries", "code-analysis", "call-graph"):
         assert (out / "docs" / f"{slug}.md").is_file()
         assert f"{slug}.md" in nav
 
@@ -267,3 +268,26 @@ def test_cycles_are_found_and_acyclic_parts_ignored():
     graph = {"a.ts": ["b.ts"], "b.ts": ["c.ts"], "c.ts": ["a.ts"], "d.ts": ["a.ts"], "x/e.ts": ["x/f.ts"], "x/f.ts": []}
     assert cycles_of(graph) == [["a.ts", "b.ts", "c.ts"]]
     assert folder_edges({"app/x.ts": ["lib/y.ts", "lib/z.ts"], "lib/y.ts": ["lib/z.ts"]}, 1) == {("app", "lib"): 2}
+
+
+def test_tool_output_past_the_pipe_buffer_is_kept():
+    from impact.tools import run
+    script = "process.stdout.write('x'.repeat(300000)); process.exit(0)"
+    assert len(run(["node", "-e", script])) == 300000
+
+
+def test_site_assess_page_runs_one_example_per_kind(site):
+    text = page(site, "assess")
+    assert re.search(r"```bash\nimpact (Account|Transaction)\.(syncId|label) --brief", text)  # a plain column
+    assert "```bash\nimpact /api/hooks/ping --brief" in text  # the only called route
+    route_part = text.split("impact /api/hooks/ping", 1)[1].split("### ", 1)[0]
+    assert "`worker/notify.py:" in route_part and "To modify" in route_part
+    assert "```bash\nimpact lib/" in text                # the most imported file, shown as a path
+    assert "('" not in text
+
+
+@pytest.mark.skipif(not cbm.available(), reason="codebase-memory-mcp not installed")
+def test_site_assess_symbol_example_lists_callers(site):
+    part = page(site, "assess").rsplit("### ", 1)[1]
+    assert "```bash\nimpact formatTotal --brief" in part
+    assert "`lib/report.ts:4`" in part and "`lib/summary.ts:4`" in part
